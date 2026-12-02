@@ -83,6 +83,7 @@ pub fn handle_context(
                 let mut ctx = RepoContext::from_project(p);
                 let repo_path = root.join(&p.path);
                 let read = |dir| anyhow::Ok((RepoStatus::read(dir)?, Operation::read(dir)?));
+                let unpushed = || meta_core::git::unpushed::as_of_fetch(&repo_path).ok();
                 match read(&repo_path) {
                     Ok((status, operation)) => {
                         ctx.dirty = Some(status.is_dirty());
@@ -101,6 +102,7 @@ pub fn handle_context(
                         ctx.head = status.oid;
                         ctx.upstream = status.upstream;
                         ctx.branch = status.branch;
+                        ctx.unpushed = unpushed();
                     }
                     // a work tree git refuses (`core.bare=true`): its refs,
                     // and no word on its changes
@@ -108,6 +110,7 @@ pub fn handle_context(
                         if let Ok(Some(refs)) = RepoStatus::refs(&repo_path) {
                             ctx.branch = refs.branch;
                             (ctx.ahead, ctx.behind) = refs.ahead_behind.unzip();
+                            ctx.unpushed = unpushed();
                         }
                     }
                 }
@@ -248,6 +251,10 @@ pub struct RepoContext {
     pub ahead: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub behind: Option<usize>,
+    /// Commits on any ref (but the stash) that no remote had at the last
+    /// fetch, whatever is checked out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpushed: Option<usize>,
     pub tags: Vec<String>,
 }
 
@@ -406,7 +413,8 @@ fn format_branch(r: &RepoContext) -> String {
 }
 
 /// What a person must know before acting in the repo: an operation stopped
-/// half-way, its changes, and how it stands against its upstream.
+/// half-way, its changes, how it stands against its upstream, and commits
+/// on any ref no remote has.
 fn format_status(r: &RepoContext) -> String {
     let mut parts = Vec::new();
     if let Some(op) = &r.operation {
@@ -433,6 +441,11 @@ fn format_status(r: &RepoContext) -> String {
         } else if r.upstream_gone == Some(true) {
             parts.push("upstream gone".to_string());
         }
+    }
+    match (r.unpushed, r.dirty) {
+        (Some(n), _) if n > 0 => parts.push(format!("{n} unpushed")),
+        (None, Some(_)) => parts.push("unpushed unknown".to_string()),
+        _ => {}
     }
     let base = parts.join(", ");
 
@@ -491,6 +504,7 @@ mod tests {
             upstream_gone: branch.filter(|_| dirty.is_some()).map(|_| false),
             ahead: None,
             behind: None,
+            unpushed: dirty.map(|_| 0),
             tags: tags.into_iter().map(|s| s.to_string()).collect(),
         }
     }

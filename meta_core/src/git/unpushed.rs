@@ -52,14 +52,18 @@ pub fn refs(repo: &Path) -> Result<Vec<Ref>> {
 /// shallow or grafted history tell: there only a tip that is one of
 /// `covered` is, and an error says so of any other.
 pub fn only_here(repo: &Path, tips: &[&str], covered: &[&str]) -> Result<Vec<String>> {
+    let here = walk(repo, tips, covered, "--oneline")?;
+    Ok(here.lines().map(str::to_string).collect())
+}
+
+/// What `rev-list <how>` prints of the walk [`only_here`] describes.
+fn walk(repo: &Path, tips: &[&str], covered: &[&str], how: &str) -> Result<String> {
     let input: String = (tips.iter().map(|tip| format!("{tip}\n")))
         .chain(covered.iter().map(|oid| format!("^{oid}\n")))
         .collect();
-    let args = ["--no-replace-objects", "rev-list", "--oneline", "--stdin"];
-    let here: Vec<String> = (with_input(repo, &args, &input)?.lines())
-        .map(str::to_string)
-        .collect();
-    if here.is_empty() && !tips.is_empty() {
+    let args = ["--no-replace-objects", "rev-list", how, "--stdin"];
+    let here = with_input(repo, &args, &input)?;
+    if matches!(here.trim(), "" | "0") && !tips.is_empty() {
         let probe =
             "rev-parse --is-shallow-repository --path-format=absolute --git-path info/grafts";
         let probe = super::run(repo, probe.split(' '))?;
@@ -194,6 +198,19 @@ pub fn fetched(repo: &Path, refs: &[Ref]) -> Result<Advertised> {
         refs: HashSet::new(),
         lacking: Vec::new(),
     })
+}
+
+/// How many commits the refs and born `HEAD` of the repository at `repo`
+/// reach that its configured remotes had on none of their branches at the
+/// last fetch; asks no remote.
+pub fn as_of_fetch(repo: &Path) -> Result<usize> {
+    let refs = refs(repo)?;
+    let covered = fetched(repo, &refs)?.oids;
+    let born = super::lookup(repo, ["rev-parse", "--verify", "--quiet", "HEAD"])?;
+    let mut tips: Vec<&str> = refs.iter().map(|r| r.oid.as_str()).collect();
+    tips.extend(born.as_deref());
+    let covered: Vec<&str> = covered.iter().map(String::as_str).collect();
+    Ok(walk(repo, &tips, &covered, "--count")?.trim().parse()?)
 }
 
 /// Where git takes `url` (as `git ls-remote --get-url` gives it) from: the

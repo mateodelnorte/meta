@@ -270,6 +270,8 @@ meta-git/SKILL.md d33b2de79d15f288efe52563559fcecaca0e794a
 meta-workspace/SKILL.md 9e2a8a977a0d92931b8fc7bc7bc6fe4a57870aec
 meta-workspace/SKILL.md 440c797a4f4f092b6bb11eba1243c00f3f5f1da1
 meta-workspace/SKILL.md c561f7fe34633828c625472ef6fd4a7b6e2782e5
+meta-workspace/SKILL.md 20bfb7fe5737998985d8ba366be737b41e0a3869
+meta-workspace/SKILL.md d74be82d6056a018131b010ed777576977bb193f
 meta-worktree/SKILL.md cdf28bbf27e5e366af074c547aea7a1b6730bbea
 meta-worktree/SKILL.md 89d98de5e97977d0d78ebe78841a288b35e7fee1
 meta-worktree/SKILL.md 31df0875f4b625458d51688d9b4a393d249fdd65

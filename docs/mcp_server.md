@@ -87,20 +87,21 @@ These three run one project at a time, in project-name order (`meta_build` the r
 
 ### Workspace analysis
 
-`meta_query_repos` (`query`) lists the projects that match every condition of a query, with each one's state (branch, dirty, ahead and behind, last commit, build systems):
+`meta_query_repos` (`query`) lists the projects that match every condition of a query, with each one's state (branch, dirty, ahead and behind, unpushed, last commit, build systems):
 
 | Condition | Matches |
 |-----------|---------|
 | `dirty:true`, `dirty:false` | Projects with or without uncommitted changes |
 | `branch:main` | Projects on that branch |
 | `tag:backend` | Projects with that tag |
-| `ahead:true`, `behind:true` | Projects ahead of or behind their upstream (`has_unpushed:true` is `ahead:true`) |
+| `ahead:true`, `behind:true` | Projects whose checked-out branch is ahead of or behind its upstream |
+| `has_unpushed:true` | Projects with commits on any ref (any branch, tag or other ref but the stash, checked out or not) or a detached HEAD that no configured remote had on a branch as of the last fetch; no remote is asked, and a project with no remote counts all its commits. A project git can't read matches neither `true` nor `false` |
 | `modified_in:24h` | Projects with a commit in that time (`30s`, `5m`, `2h`, `1d`, `1w`) |
 | `language:cargo` | Projects with that build system (`cargo`, `npm`, `go`, `make`, `maven`, `gradle`, `python`, `cmake`, `meson`) |
 
 Join conditions with AND (in any case): `dirty:true AND tag:backend AND branch:main`. There is no `OR` or `NOT`, and a value holds no spaces: anything else in a query, or a condition with no value (`tag:`), is an error naming it.
 
-`meta_workspace_state` (no arguments) sums the workspace up:
+`meta_workspace_state` (no arguments) sums the workspace up. `ahead_of_remote` counts the projects whose checked-out branch is ahead of its upstream, `unpushed_projects` those that match `has_unpushed:true`:
 
 ```json
 {
@@ -109,6 +110,7 @@ Join conditions with AND (in any case): `dirty:true AND tag:backend AND branch:m
   "clean_projects": 8,
   "unknown_projects": 0,
   "ahead_of_remote": 1,
+  "unpushed_projects": 2,
   "behind_remote": 0,
   "projects_by_branch": {"main": 8, "feature/x": 2},
   "projects_by_tag": {"backend": 5, "frontend": 3},

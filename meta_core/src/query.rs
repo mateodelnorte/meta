@@ -35,8 +35,11 @@ pub enum QueryCondition {
     ModifiedIn(Duration),
     /// Filter by language/build system
     Language(String),
-    /// Filter by having unpushed commits: being ahead of remote
+    /// Filter by the checked-out branch being ahead of its upstream
     Ahead(bool),
+    /// Filter by having commits on any ref that no remote had at the last
+    /// fetch
+    Unpushed(bool),
     /// Filter by being behind remote
     BehindRemote(bool),
 }
@@ -109,9 +112,8 @@ impl Query {
                 Ok(QueryCondition::ModifiedIn(Duration::from_secs(secs)))
             }
             "language" | "lang" => Ok(QueryCondition::Language(value.to_lowercase())),
-            "has_unpushed" | "unpushed" | "ahead" | "ahead_of_remote" => {
-                Ok(QueryCondition::Ahead(flag("")?))
-            }
+            "has_unpushed" | "unpushed" => Ok(QueryCondition::Unpushed(flag("")?)),
+            "ahead" | "ahead_of_remote" => Ok(QueryCondition::Ahead(flag("")?)),
             "behind" | "behind_remote" => Ok(QueryCondition::BehindRemote(flag("")?)),
             _ => anyhow::bail!("Unknown query field: '{}'. Valid fields: dirty, branch, tag, modified_in, language, has_unpushed, ahead, behind", escape(&field)),
         }
@@ -135,6 +137,9 @@ pub struct RepoState {
     /// Commits ahead of and behind the upstream; 0 without one.
     pub ahead: Option<usize>,
     pub behind: Option<usize>,
+    /// Commits on any ref (but the stash) that no remote had at the last
+    /// fetch.
+    pub unpushed: Option<usize>,
     pub last_commit_time: Option<i64>,
     pub last_commit_hash: Option<String>,
     pub last_commit_message: Option<String>,
@@ -186,6 +191,7 @@ impl RepoState {
             has_untracked: flag(RepoStatus::has_untracked),
             ahead: counts.map(|(ahead, _)| ahead),
             behind: counts.map(|(_, behind)| behind),
+            unpushed: (refs.as_ref()).and_then(|_| crate::git::unpushed::as_of_fetch(path).ok()),
             last_commit_time,
             last_commit_hash: refs.and_then(|refs| refs.oid),
             last_commit_message,
@@ -218,6 +224,9 @@ impl RepoState {
                 .any(|bs| bs.to_lowercase() == *lang),
             QueryCondition::Ahead(expected) => {
                 self.ahead.is_some_and(|ahead| (ahead > 0) == *expected)
+            }
+            QueryCondition::Unpushed(expected) => {
+                self.unpushed.is_some_and(|n| (n > 0) == *expected)
             }
             QueryCondition::BehindRemote(expected) => {
                 self.behind.is_some_and(|behind| (behind > 0) == *expected)
@@ -264,6 +273,8 @@ pub struct WorkspaceState {
     /// Projects whose work tree git couldn't read: neither dirty nor clean.
     pub unknown_projects: usize,
     pub ahead_of_remote: usize,
+    /// Projects with commits on any ref that no remote had at the last fetch.
+    pub unpushed_projects: usize,
     pub behind_remote: usize,
     pub projects_by_branch: HashMap<String, usize>,
     pub projects_by_tag: HashMap<String, usize>,
@@ -298,6 +309,7 @@ impl WorkspaceState {
             clean_projects: count(|r| r.is_dirty == Some(false)),
             unknown_projects: count(|r| r.is_dirty.is_none()),
             ahead_of_remote: count(|r| r.ahead.is_some_and(|n| n > 0)),
+            unpushed_projects: count(|r| r.unpushed.is_some_and(|n| n > 0)),
             behind_remote: count(|r| r.behind.is_some_and(|n| n > 0)),
             projects_by_branch,
             projects_by_tag,
@@ -420,6 +432,7 @@ mod tests {
             has_untracked: Some(false),
             ahead: Some(2),
             behind: Some(0),
+            unpushed: Some(2),
             last_commit_time: Some(
                 i64::try_from(
                     SystemTime::now()

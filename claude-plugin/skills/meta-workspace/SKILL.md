@@ -121,7 +121,7 @@ The tools below, `meta_git_status` and `meta_git_branch` see what `meta -r` sees
 
 | Tool | Purpose | Without MCP |
 |------|---------|-------------|
-| `meta_workspace_state` | Counts: repos, dirty, clean, ahead, behind, and repos per branch, tag and build system | `meta -r git status` |
+| `meta_workspace_state` | Counts: repos, dirty, clean, ahead, behind, unpushed (`unpushed_projects`: commits on any ref no remote has), and repos per branch, tag and build system | `meta -r git status` |
 | `meta_query_repos` | Filter repos by state (`query`: `dirty:true`, `tag:<tag>`, `branch:main`) | `meta -r --json context` (no row for the root's git state: add `meta -r git status`) |
 | `meta_analyze_impact` | Direct and transitive dependents of a repo (`project`: name, or nested path) | `meta -r project dependents <repo>` (direct only) |
 | `meta_execution_order` | Build/deploy order of this level's repos, from their `depends_on` | none: read `depends_on` in `.meta.yaml` |
