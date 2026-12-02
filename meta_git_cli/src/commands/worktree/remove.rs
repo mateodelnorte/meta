@@ -5,11 +5,13 @@ use meta_plugin::display::{escape, escape_path};
 use meta_plugin::outln;
 use meta_plugin::{Ctx, ProjectResult, Request, Response};
 
+use crate::worktree::git_ops::covered_branch;
 use crate::worktree::hooks::fire_post_destroy;
 use crate::worktree::safety::{check_worktree_removal, delete_checked_set};
 use crate::worktree::types::*;
 use crate::worktree::workspace::Workspace;
 use meta_plugin::sets::lease;
+use std::time::Duration;
 
 use super::cli_types::RemoveArgs;
 
@@ -222,7 +224,8 @@ pub(crate) fn remove_set(
     let mut branches: Vec<BranchReport> = made
         .into_iter()
         .filter_map(|(git_dir, branch)| {
-            let (action, reason) = match branch_fate(&git_dir, &branch, preview) {
+            let wait = (!preview).then_some(meta_core::git::RepoLock::WAIT);
+            let (action, reason) = match branch_fate(&git_dir, &branch, wait) {
                 BranchFate::Deleted => ("deleted", None),
                 BranchFate::Gone => return None,
                 BranchFate::Kept(why) => ("kept", Some(why)),
@@ -320,49 +323,120 @@ enum BranchFate {
 /// Delete `branch` from the repository whose git directory is `git_dir` if
 /// every commit on it is on another ref there (a tag, another branch) or,
 /// when not, on a branch or tag a remote has when asked (tracking refs can
-/// be stale); `preview`: only say whether it would be. A git error or a
-/// remote that can't be asked keeps it. Commits only its reflog holds
-/// (reset, amended or rebased away) are not kept: git counts them discarded
-/// and expires them itself.
-fn branch_fate(git_dir: &std::path::Path, branch: &str, preview: bool) -> BranchFate {
+/// be stale), checked again holding the repository's lock (waited for at
+/// most `wait`; none: only say whether it would be). A git error, a remote
+/// that can't be asked or a lock not taken keeps it. Commits only its
+/// reflog holds (reset, amended or rebased away) are not kept: git counts
+/// them discarded and expires them itself.
+fn branch_fate(git_dir: &std::path::Path, branch: &str, wait: Option<Duration>) -> BranchFate {
     use meta_core::git::unpushed;
     let commits = |count: usize| match count {
         1 => "1 commit".to_string(),
         n => format!("{n} commits"),
     };
     let fate = || -> Result<BranchFate> {
-        let full = format!("refs/heads/{branch}");
-        let refs = unpushed::refs(git_dir)?;
-        let Some(tip) = refs.iter().find(|r| r.name == full) else {
+        let gate = |live: &[String]| covered_branch(git_dir, branch, None, live, wait);
+        let Some(mut unique) = gate(&[])? else {
             return Ok(BranchFate::Gone);
         };
-        let covered: Vec<&str> = (refs.iter())
-            .filter(|r| r.covers && r.name != full && !r.name.starts_with("refs/remotes/"))
-            .map(|r| r.oid.as_str())
-            .collect();
-        let mut unique = unpushed::only_here(git_dir, &[&tip.oid], &covered)?;
         let mut lacking = String::new();
         if !unique.is_empty() {
             let live = unpushed::advertised(repo_of(git_dir), &unpushed::Asked::default())?;
-            let covered = [covered, live.oids.iter().map(String::as_str).collect()].concat();
-            unique = unpushed::only_here(git_dir, &[&tip.oid], &covered)?;
-            lacking = live.hint("delete it with git branch -d");
+            let Some(left) = gate(&live.oids)? else {
+                return Ok(BranchFate::Gone);
+            };
+            (unique, lacking) = (left, live.hint("delete it with git branch -d"));
         }
-        if let Some(first) = unique.first() {
-            return Ok(BranchFate::Kept(format!(
+        match unique.first() {
+            Some(first) => Ok(BranchFate::Kept(format!(
                 "{} on no remote, other branch or tag (first: {}){lacking}",
                 commits(unique.len()),
                 escape(first)
-            )));
+            ))),
+            None => Ok(BranchFate::Deleted),
         }
-        if preview {
-            return Ok(BranchFate::Deleted);
-        }
-        // git refuses a branch checked out in another worktree
-        meta_core::git::run(git_dir, ["branch", "-D", "--", branch])?;
-        Ok(BranchFate::Deleted)
     };
     fate().unwrap_or_else(|e| {
         BranchFate::Kept(meta_plugin::display::escape_lines(&format!("{e:#}")).into_owned())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meta_core::git::RepoLock;
+
+    /// Two removes deleting branches `a` and `b` that hold the same commit,
+    /// and no other ref does, at once: one of them is kept, every time.
+    #[test]
+    fn two_removes_keep_a_commit_only_their_branches_hold() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let repo = sandbox.repo(&sandbox.work());
+        let git_dir = repo.join(".git").canonicalize().unwrap();
+        let git = |args: &[&str]| meta_core::git::run(&repo, args).unwrap().trim().to_string();
+        for i in 0..20 {
+            let sha = git(&[
+                "commit-tree",
+                "HEAD^{tree}",
+                "-p",
+                "HEAD",
+                "-m",
+                &i.to_string(),
+            ]);
+            git(&["branch", "a", &sha]);
+            git(&["branch", "b", &sha]);
+            let start = std::sync::Barrier::new(2);
+            std::thread::scope(|s| {
+                for branch in ["a", "b"] {
+                    let (start, git_dir) = (&start, &git_dir);
+                    s.spawn(move || {
+                        start.wait();
+                        branch_fate(git_dir, branch, Some(RepoLock::WAIT))
+                    });
+                }
+            });
+            let left = git(&["branch", "--list", "a", "b"]);
+            assert_eq!(left.lines().count(), 1, "round {i}: left {left:?}");
+            for branch in ["a", "b"] {
+                let _ = meta_core::git::run(&repo, ["branch", "-D", branch]);
+            }
+        }
+    }
+
+    /// A branch other refs cover is kept while another meta holds the lock;
+    /// a symbolic alias of a branch is no cover; rollback keeps a tip only
+    /// its branch holds and deletes one another branch holds.
+    #[test]
+    fn a_branch_is_kept_while_another_meta_holds_the_lock() {
+        let sandbox = meta_plugin::testing::isolated!();
+        let repo = sandbox.repo(&sandbox.work());
+        let git_dir = repo.join(".git").canonicalize().unwrap();
+        meta_core::git::run(&repo, ["branch", "a"]).unwrap();
+        let held = RepoLock::take(&git_dir, RepoLock::WAIT).unwrap();
+        let wait = Some(std::time::Duration::from_millis(50));
+        assert!(matches!(branch_fate(&git_dir, "a", wait),
+            BranchFate::Kept(why) if why == "another meta is deleting branches in this repository"));
+        drop(held);
+        assert!(matches!(
+            branch_fate(&git_dir, "a", wait),
+            BranchFate::Deleted
+        ));
+        let git = |args: &[&str]| meta_core::git::run(&repo, args).unwrap().trim().to_string();
+        let (head, sha) = (
+            git(&["rev-parse", "HEAD"]),
+            git(&["commit-tree", "HEAD^{tree}"]),
+        );
+        git(&["branch", "a", &sha]);
+        git(&["branch", "b"]);
+        git(&["symbolic-ref", "refs/heads/alias", "refs/heads/a"]);
+        assert!(matches!(
+            branch_fate(&git_dir, "a", wait),
+            BranchFate::Kept(_)
+        ));
+        let roll_back =
+            |b: &str, tip: &str| covered_branch(&git_dir, b, Some(tip), &[], wait).unwrap();
+        assert_eq!(roll_back("a", &sha).map(|left| left.len()), Some(1));
+        assert_eq!(roll_back("b", &head), Some(vec![]));
+        assert_eq!(git(&["branch", "--list", "a", "b"]), "a");
+    }
 }

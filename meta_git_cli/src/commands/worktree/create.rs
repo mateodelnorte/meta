@@ -16,6 +16,7 @@ use crate::worktree::plan::{Found, Index, PlannedRepo, StartBranches};
 use crate::worktree::safety::{check_worktree_removal, delete_checked_set};
 use crate::worktree::types::{CreateOutput, CreatePlan, CreatePlanRepo, CreateRepoEntry};
 use crate::worktree::RepoSpec;
+use meta_core::git::RepoLock;
 use meta_core::set_record::{self as record, SetRecord};
 use meta_plugin::duration::format_duration;
 use meta_plugin::sets::lease;
@@ -528,9 +529,10 @@ fn journal_new_branch(
 
 /// Undo a failed create: delete the set this call claimed, if the removal
 /// check finds nothing to lose, and the branches it created, if they still
-/// point where it left them. A record that can't be used or is missing (one
-/// whose write failed, say) doesn't stop it: this call made the set, so it
-/// needs no proof of that. Returns the error to report.
+/// point where it left them and another ref there holds that commit. A
+/// record that can't be used or is missing (one whose write failed, say)
+/// doesn't stop it: this call made the set, so it needs no proof of that.
+/// Returns the error to report.
 fn roll_back(
     wt_dir: &std::path::Path,
     new_branches: &[(std::path::PathBuf, String, String)],
@@ -561,8 +563,14 @@ fn roll_back(
     }
     let kept: Vec<String> = new_branches
         .iter()
-        .filter_map(|(repo, branch, tip)| git_delete_branch_at(repo, branch, tip).err())
-        .map(|e| format!("{e:#}"))
+        .filter_map(|(repo, branch, tip)| {
+            let why = match covered_branch(repo, branch, Some(tip), &[], Some(RepoLock::WAIT)) {
+                Ok(Some(left)) if !left.is_empty() => "its commits are on no other ref".into(),
+                Ok(_) => return None,
+                Err(e) => format!("{e:#}"),
+            };
+            Some(format!("Branch '{}' ({why})", escape(branch)))
+        })
         .collect();
     if kept.is_empty() {
         error

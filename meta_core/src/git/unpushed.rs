@@ -2,8 +2,8 @@
 //! some of them reach, and what its remotes advertise now. Nothing here
 //! fetches.
 
-use anyhow::{anyhow, Result};
-use meta_plugin::display::escape;
+use anyhow::{anyhow, Context, Result};
+use meta_plugin::display::{escape, escape_path};
 use meta_plugin::process;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -100,6 +100,49 @@ impl Advertised {
                 escape(&self.lacking.join(", "))
             ),
         }
+    }
+}
+
+/// The lock a meta holds on a repository while it checks and deletes a
+/// branch: `meta.reflock` in its common git directory. The file is never
+/// deleted; the OS lets go of the lock when its holder ends.
+pub struct RepoLock {
+    _file: std::fs::File,
+}
+
+impl RepoLock {
+    /// How long a meta waits for another to let go.
+    pub const WAIT: Duration = Duration::from_secs(30);
+
+    /// The lock of the repository whose common git directory is `common`,
+    /// waited for at most `wait`; an error when it can't be taken in time
+    /// or at all (no lock support, a read-only repository).
+    pub fn take(common: &Path, wait: Duration) -> anyhow::Result<Self> {
+        let path = common.join("meta.reflock");
+        let open = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path);
+        let file = open.with_context(|| format!("Cannot open {}", escape_path(&path)))?;
+        // A git hook that runs meta again while this is held (say
+        // `reference-transaction` on the delete) waits `wait` and keeps its
+        // branch: safe, so users' hooks stay on.
+        let start = Instant::now();
+        while let Err(e) = file.try_lock() {
+            if let std::fs::TryLockError::Error(e) = e {
+                return Err(e).with_context(|| format!("Cannot lock {}", escape_path(&path)));
+            }
+            std::thread::sleep(
+                wait.saturating_sub(start.elapsed())
+                    .min(Duration::from_millis(10)),
+            );
+            anyhow::ensure!(
+                start.elapsed() < wait,
+                "another meta is deleting branches in this repository"
+            );
+        }
+        Ok(Self { _file: file })
     }
 }
 

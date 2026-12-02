@@ -831,6 +831,39 @@ fn branch_is_free(repo_path: &Path, branch: &str, describe_holder: bool) -> Resu
     Ok(())
 }
 
+/// The commits on `branch` of the repository at `repo_path` (at `at`, else
+/// its tip) that no other ref there but tracking refs, nor `live`, reaches
+/// (`None`: no such branch); with `delete`, it is deleted if none, the
+/// repository locked (waited for at most that) from reading to deleting.
+pub fn covered_branch(
+    repo_path: &Path,
+    branch: &str,
+    at: Option<&str>,
+    live: &[String],
+    delete: Option<std::time::Duration>,
+) -> Result<Option<Vec<String>>> {
+    use meta_core::git::unpushed;
+    let common = || common_dir(repo_path)?.context("it is not a repository");
+    let _lock =
+        (delete.map(|wait| meta_core::git::RepoLock::take(&common()?, wait))).transpose()?;
+    let full = format!("refs/heads/{branch}");
+    let refs = unpushed::refs(repo_path)?;
+    let Some(tip) = refs.iter().find(|r| r.name == full) else {
+        return Ok(None);
+    };
+    let tip = at.unwrap_or(&tip.oid);
+    let others = (refs.iter())
+        .filter(|r| r.covers && r.name != full && !r.name.starts_with("refs/remotes/"));
+    let covered: Vec<&str> = (others.map(|r| r.oid.as_str()))
+        .chain(live.iter().map(String::as_str))
+        .collect();
+    let unique = unpushed::only_here(repo_path, &[tip], &covered)?;
+    if delete.is_some() && unique.is_empty() {
+        git_delete_branch_at(repo_path, branch, tip)?;
+    }
+    Ok(Some(unique))
+}
+
 /// Delete a branch, but only if git would let it go (see
 /// [`git_branch_is_free`]) and it still points at `expected`, atomically
 /// through git's ref transaction.
@@ -854,20 +887,28 @@ pub fn git_delete_branch_at(repo_path: &Path, branch: &str, expected: &str) -> R
             escape(branch)
         )
     })?;
+    // The branch is deleted: failing to remove its settings only warns.
     // Only remove settings that exist: `--remove-section` treats an absent
     // section as fatal, so its exit status can't distinguish a failed write.
     let section = format!("branch.{branch}");
-    if run(repo_path, ["config", "--local", "--name-only", "--list"])?
-        .lines()
-        .any(|key| {
+    let settings = || -> Result<()> {
+        let keys = run(repo_path, ["config", "--local", "--name-only", "--list"])?;
+        if (keys.lines()).any(|key| {
             key.rsplit_once('.')
                 .is_some_and(|(name, _)| name == section)
-        })
-    {
-        run(
-            repo_path,
-            ["config", "--local", "--remove-section", &section],
-        )?;
+        }) {
+            run(
+                repo_path,
+                ["config", "--local", "--remove-section", &section],
+            )?;
+        }
+        Ok(())
+    };
+    if let Err(e) = settings() {
+        meta_plugin::out::warn(format!(
+            "Deleted branch '{}', but not its settings: {e:#}",
+            escape(branch)
+        ));
     }
     Ok(())
 }
@@ -935,7 +976,7 @@ mod tests {
     }
 
     #[test]
-    fn delete_branch_reports_a_failed_config_cleanup() {
+    fn a_failed_config_cleanup_leaves_the_branch_deleted() {
         let sandbox = meta_plugin::testing::isolated!();
         let tmp = sandbox.repo(&sandbox.work());
         let head = git_rev_parse(&tmp, "HEAD").unwrap().unwrap();
@@ -943,14 +984,8 @@ mod tests {
         sandbox.git(&tmp, &["config", "branch.t.remote", "origin"]);
         std::fs::write(tmp.join(".git/config.lock"), "locked").unwrap();
 
-        let err = git_delete_branch_at(&tmp, "t", &head).unwrap_err();
-        let message = err.to_string();
-        assert!(
-            message.contains("git config --local --remove-section branch.t"),
-            "{message}"
-        );
-        assert!(message.contains(&tmp.display().to_string()), "{message}");
-        assert!(message.contains("lock"), "{message}");
+        git_delete_branch_at(&tmp, "t", &head).unwrap();
+        assert_eq!(git_rev_parse(&tmp, "refs/heads/t").unwrap(), None);
     }
 
     #[test]
