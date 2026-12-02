@@ -588,7 +588,7 @@ state() {
     git push --quiet
     run "$META_BIN" git update
     [ "$status" -eq 0 ]
-    [[ "$output" == *"frontend isn't in .meta.yaml; it holds "*"untracked: scratch.txt"*"1 commit on no remote: "*"unpushed work"*"1 linked worktree: $TEST_DIR/remotes/fe-review"* ]]
+    [[ "$output" == *"frontend isn't in .meta.yaml; it holds "*"untracked: scratch.txt"*"1 commit on no remote as of the last fetch: "*"unpushed work"*"1 linked worktree: $TEST_DIR/remotes/fe-review"* ]]
     [[ "$output" != *"rm -rf"* ]]
     [[ "$output" != *"stray"* ]]
     [ -d "$TEST_DIR/web/.git" ]
@@ -782,7 +782,7 @@ assert r["action"] == "removed" and r["reason"] == "nothing unpushed; ignored fi
     [[ "$output" == *"Kept unpushed: it holds 1 commit on no remote: "*"unpushed work"* ]]
     [[ "$output" == *"Kept tagged: it holds 1 tag on no remote: v9"* ]]
     # pruning asks: a remote that can't be asked keeps the repo
-    [[ "$output" == *"Kept far: what it holds can't be told (remote origin can't be asked which tags it has: "* ]]
+    [[ "$output" == *"Kept far: what it holds can't be told (remote origin can't be asked: "* ]]
     [[ "$output" == *"Update completed (1 removed, 3 kept)"* ]]
     [ -d far/.git ]
     [ -d tagged/.git ]

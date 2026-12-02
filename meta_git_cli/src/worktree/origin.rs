@@ -2,15 +2,14 @@
 //! it instead of quietly starting a new branch of the same name.
 
 use anyhow::Result;
-use meta_core::git::{git, lookup};
+use meta_core::git::{git, lookup, no_prompts, wait_at_most};
 use meta_plugin::display::escape;
 use meta_plugin::process;
 use meta_plugin::Ctx;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
 
 use super::git_ops::{change, git_rev_parse, GitFailed};
 
@@ -178,46 +177,4 @@ fn fetch(repo: &Wanted) -> Result<()> {
         )?;
     }
     Ok(())
-}
-
-/// How `child` exited, if it does within `secs` seconds; otherwise (or when
-/// it can't be waited on) it is stopped and the answer is None.
-pub(super) fn wait_at_most(child: &mut process::Owned, secs: u64) -> Option<ExitStatus> {
-    let limit = Instant::now() + Duration::from_secs(secs);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Some(status),
-            Ok(None) if Instant::now() < limit => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                child.stop(true);
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-}
-
-/// `command` never waits for a person: no password prompt, and ssh gives up
-/// on a host that doesn't answer. The ssh command the user set still runs.
-pub(super) fn no_prompts<'a>(command: &'a mut Command, repo: &Path) -> &'a mut Command {
-    command.env("GIT_TERMINAL_PROMPT", "0");
-    let ssh = std::env::var("GIT_SSH_COMMAND")
-        .ok()
-        .filter(|ssh| !ssh.is_empty())
-        .or_else(|| {
-            lookup(repo, ["config", "--get", "core.sshCommand"])
-                .ok()
-                .flatten()
-        });
-    // `GIT_SSH` is a program git runs without a shell: no options to add,
-    // and a `GIT_SSH_COMMAND` would replace it
-    let program_set = std::env::var_os("GIT_SSH").is_some_and(|ssh| !ssh.is_empty());
-    if ssh.is_some() || !program_set {
-        let ssh = ssh.unwrap_or_else(|| "ssh".to_string());
-        command.env(
-            "GIT_SSH_COMMAND",
-            format!("{ssh} -o BatchMode=yes -o ConnectTimeout={ASK_SECONDS}"),
-        );
-    }
-    command
 }

@@ -10,8 +10,10 @@ use std::path::PathBuf;
 use std::process::Command;
 
 mod status;
+pub mod unpushed;
 
 pub use status::{Operation, RepoStatus, StatusEntry};
+pub use unpushed::{no_prompts, wait_at_most};
 
 /// `program`, to run in the repository folder `dir` with
 /// [`REPO_ENV_VARS`](meta_plugin::process::REPO_ENV_VARS) cleared: each folder is its own repository, so a `GIT_DIR` from a git

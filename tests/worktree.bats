@@ -902,6 +902,23 @@ assert backend['files_changed'] >= 1 and backend['files'] == ['README.md'], back
     git -C backend rev-parse --verify --quiet refs/heads/existing
 }
 
+@test "worktree remove keeps a branch whose commits only a stale tracking ref covers" {
+    git clone --quiet --bare frontend "$TEST_DIR/frontend.git"
+    # a relative URL, from the checkout as git reads it
+    git -C frontend remote add origin ../frontend.git
+    "$META_BIN" git worktree create st --repo frontend --no-deps
+    git -C .worktrees/st/frontend commit --quiet --allow-empty -m "pushed, then deleted"
+    git -C frontend push --quiet origin st
+    # an alias of the branch is no other copy of it
+    git -C frontend symbolic-ref refs/wip/alias refs/heads/st
+    # deleted on the remote, not fetched since: origin/st still names it
+    git --git-dir="$TEST_DIR/frontend.git" branch --quiet -D st
+    run "$META_BIN" git worktree remove st
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"kept branch 'st' in $TEST_DIR/frontend: 1 commit on no remote, other branch or tag"* ]]
+    git -C frontend rev-parse --verify --quiet refs/heads/st
+}
+
 @test "worktree remove deletes ignored files and a branch work was reset away from, as git does" {
     # ignored files are disposable without --force, as for git worktree remove;
     # untracked ones are refused

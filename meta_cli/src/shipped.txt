@@ -265,6 +265,8 @@ meta-plugins/SKILL.md b97701176fc52d1cfd3f7989cfd1f49431f4fdb6
 meta-workspace/SKILL.md b226f0ba05f90ada21cbc0d9e357bfadb2b5efe9
 meta-git/SKILL.md 8d6ee5afcd2eb2b4441d1380e2ae088fdbadd634
 meta-git/SKILL.md d42e049a2934572cb200ff303f2cc87a9e316722
+meta-git/SKILL.md 73f0648c07ec3b2ce436c96aa77041da69fbfd9e
+meta-git/SKILL.md d33b2de79d15f288efe52563559fcecaca0e794a
 meta-workspace/SKILL.md 9e2a8a977a0d92931b8fc7bc7bc6fe4a57870aec
 meta-workspace/SKILL.md 440c797a4f4f092b6bb11eba1243c00f3f5f1da1
 meta-workspace/SKILL.md c561f7fe34633828c625472ef6fd4a7b6e2782e5
@@ -275,3 +277,4 @@ meta-worktree/SKILL.md 3ff3575e1ca3e9fadeac44f16060fab4e88a043f
 meta-worktree/SKILL.md 158b71a0c96e5eab0be9d65ee31ce9720266ffbb
 meta-worktree/SKILL.md 11db2042a1173d70f14b6c9c10963ddba8729aef
 meta-worktree/SKILL.md 292ea4f9817c223beb3a8a7795b53364f28950ef
+meta-worktree/SKILL.md 44fe5aaf4c3ab071a8ebf35756b47a88d75491ae

@@ -25,8 +25,9 @@ pub enum WorktreeCommands {
     /// Like `git worktree remove` in each repo: modified or untracked files
     /// refuse the remove unless --force; files git ignores (.env, target/)
     /// are deleted with it. A branch create or add made for the set is
-    /// deleted only when every commit on it is on a remote, a tag or another
-    /// branch, as `git branch -d` would; otherwise it is kept and named.
+    /// deleted only when every commit on it is on another branch or a tag, as
+    /// `git branch -d` would, or else on a remote when checked (each remote is
+    /// asked; tracking refs can be stale); otherwise it is kept and named.
     /// Branches the set only checked out are left.
     Remove(RemoveArgs),
     /// List worktree sets (defaults to the current set when inside one)

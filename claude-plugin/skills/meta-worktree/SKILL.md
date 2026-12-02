@@ -329,8 +329,9 @@ the set: recover anything you reset away before removing it.
 Like `git worktree remove`, files git ignores (`.env`, `target/`) don't count
 as work and go with the set. `remove` then deletes
 each branch create or add made for the set, in the workspace's repos, when
-every commit on it is also on a remote, another branch or a tag, as `git
-branch -d` would. Commits only a reflog holds (reset, amended or rebased away)
+every commit on it is also on another branch or a tag, as `git branch -d`
+would, or else on a remote when checked: it asks each remote, since tracking
+refs can be stale, and keeps the branch when one can't be asked. Commits only a reflog holds (reset, amended or rebased away)
 are not kept: git counts them discarded. It names each one it deletes, and keeps and names any branch with a commit nowhere
 else (`kept branch 'auth-fix' in …/backend: 1 commit on no remote, other branch
 or tag`). A branch the set only checked out (`--repo api:release/2.3`, an

@@ -318,38 +318,39 @@ enum BranchFate {
 }
 
 /// Delete `branch` from the repository whose git directory is `git_dir` if
-/// every commit on it is on a remote, a tag or another branch, as `git
-/// branch -d` would; `preview`: only say whether it would be. A git error
-/// keeps it. Commits only its reflog holds (reset, amended or rebased away)
-/// are not kept: git counts them discarded and expires them itself.
+/// every commit on it is on another ref there (a tag, another branch) or,
+/// when not, on a branch or tag a remote has when asked (tracking refs can
+/// be stale); `preview`: only say whether it would be. A git error or a
+/// remote that can't be asked keeps it. Commits only its reflog holds
+/// (reset, amended or rebased away) are not kept: git counts them discarded
+/// and expires them itself.
 fn branch_fate(git_dir: &std::path::Path, branch: &str, preview: bool) -> BranchFate {
+    use meta_core::git::unpushed;
     let commits = |count: usize| match count {
         1 => "1 commit".to_string(),
         n => format!("{n} commits"),
     };
     let fate = || -> Result<BranchFate> {
         let full = format!("refs/heads/{branch}");
-        if meta_core::git::lookup(git_dir, ["rev-parse", "--verify", "--quiet", &full])?.is_none() {
+        let refs = unpushed::refs(git_dir)?;
+        let Some(tip) = refs.iter().find(|r| r.name == full) else {
             return Ok(BranchFate::Gone);
+        };
+        let covered: Vec<&str> = (refs.iter())
+            .filter(|r| r.covers && r.name != full && !r.name.starts_with("refs/remotes/"))
+            .map(|r| r.oid.as_str())
+            .collect();
+        let mut unique = unpushed::only_here(git_dir, &[&tip.oid], &covered)?;
+        let mut lacking = String::new();
+        if !unique.is_empty() {
+            let live = unpushed::advertised(repo_of(git_dir), &unpushed::Asked::default())?;
+            let covered = [covered, live.oids.iter().map(String::as_str).collect()].concat();
+            unique = unpushed::only_here(git_dir, &[&tip.oid], &covered)?;
+            lacking = live.hint("delete it with git branch -d");
         }
-        let exclude = format!("--exclude={branch}");
-        let unique = meta_core::git::run(
-            git_dir,
-            [
-                "log",
-                "--oneline",
-                &full,
-                "--not",
-                "--remotes",
-                "--tags",
-                &exclude,
-                "--branches",
-            ],
-        )?;
-        let unique: Vec<&str> = unique.lines().collect();
         if let Some(first) = unique.first() {
             return Ok(BranchFate::Kept(format!(
-                "{} on no remote, other branch or tag (first: {})",
+                "{} on no remote, other branch or tag (first: {}){lacking}",
                 commits(unique.len()),
                 escape(first)
             )));
