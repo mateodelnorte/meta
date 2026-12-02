@@ -505,12 +505,14 @@ static STREAM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 
 fn main() -> std::process::ExitCode {
     meta_plugin::exit::run(|| {
-        if let Err(e) = meta_plugin::process::own() {
-            meta_plugin::out::warn(format!(
-                "cannot pass signals on to the programs meta starts: {e}"
-            ));
-        }
-        let result = run_cli();
+        let result = called_back().and_then(|()| {
+            if let Err(e) = meta_plugin::process::own() {
+                meta_plugin::out::warn(format!(
+                    "cannot pass signals on to the programs meta starts: {e}"
+                ));
+            }
+            run_cli()
+        });
         match result {
             // under --json an error ends in the Envelope too, unless one
             // was printed already (a failed command's)
@@ -541,18 +543,27 @@ fn reported(error: &anyhow::Error) -> bool {
 }
 
 /// Tell the programs meta starts how to call it back (`META_EXE`, and
-/// `META_DEPTH`: how many meta calls are around this one), refusing a meta
-/// deeper than calls may go: a command that calls itself through meta ends.
+/// `META_DEPTH`: how many metas run around them, this one included),
+/// refusing a meta deeper than calls may go: a command that calls itself
+/// through meta ends.
 fn called_back() -> Result<()> {
     use meta_plugin::client::{depth, DEPTH_VAR, EXE_VAR, MAX_DEPTH};
-    let depth = depth()?;
-    if depth > MAX_DEPTH {
-        anyhow::bail!(
-            "This run of meta is {depth} calls deep, deeper than {MAX_DEPTH}: a command calls itself through meta"
+    let depth = depth().and_then(|depth| {
+        anyhow::ensure!(
+            depth <= MAX_DEPTH,
+            "{DEPTH_VAR} is {depth}, deeper than the {MAX_DEPTH} meta accepts: a command calls itself through meta"
         );
-    }
+        Ok(depth)
+    });
+    let depth = depth.inspect_err(|_| {
+        // the refusal is the failed Envelope under --json too
+        running(&typed_command());
+        meta_plugin::out::set_json(typed_json());
+        let stream = meta_options().typed_has("--json-stream");
+        STREAM.store(stream, std::sync::atomic::Ordering::Relaxed);
+    })?;
     // set while meta has one thread, before it starts anything
-    std::env::set_var(DEPTH_VAR, depth.to_string());
+    std::env::set_var(DEPTH_VAR, (depth + 1).to_string());
     if let Ok(exe) = std::env::current_exe() {
         std::env::set_var(EXE_VAR, exe);
     }
@@ -576,7 +587,6 @@ fn run_cli() -> Result<()> {
             )
         })
         .init();
-    called_back()?;
 
     // meta's own --help also lists the commands plugins add, so it is
     // answered here, before anything else runs; every other result of
