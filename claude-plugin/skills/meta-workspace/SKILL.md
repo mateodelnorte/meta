@@ -59,6 +59,13 @@ projects:
 **Simple format**: `name: git-url` - clones to `./name`
 **Extended format**: a mapping; every key is optional (`repo`, `path`, `branch`, `tags`, `provides`, `depends_on`, `meta: true` for a nested meta repo). `branch` is the branch the project starts from: clones check it out and worktree sets start new branches from it; without it, the remote's default branch. It never moves a repo that is already cloned.
 
+### Removing a Repo From the Workspace
+
+1. Delete its entry from `.meta.yaml`.
+2. Preview, then remove the folder: `meta --dry-run git update --prune`, then `meta git update --prune`.
+
+The folder goes only when it holds nothing a remote doesn't have; otherwise meta keeps it and says what it holds (uncommitted or untracked files, stashes, commits or tags on no remote, worktrees): push that, or ask before deleting it. Files git ignores (`.env`) are deleted with the folder and named first. Don't `rm -rf` the folder yourself.
+
 ## Discovering What's Here
 
 ```bash

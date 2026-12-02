@@ -196,17 +196,19 @@ old_install() {
 
 @test "init skills --update lists an older meta's guard hook among the hooks that run" {
     "$META_BIN" init skills
-    python3 - <<'PY'
-import json
+    for old in 'agent guard' "agent --help 2>/dev/null | grep -q 'Claude Code agent toolkit' && agent guard; exit 0"; do
+        OLD="$old" python3 - <<'PY'
+import json, os
 p = '.claude/settings.json'
 s = json.load(open(p))
-s['hooks']['PreToolUse'][0]['hooks'][0]['command'] = 'agent guard'
+s['hooks']['PreToolUse'][0]['hooks'][0]['command'] = os.environ['OLD']
 json.dump(s, open(p, 'w'))
 PY
-    run "$META_BIN" init skills --update
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"Its PreToolUse hook runs any \`agent\` on PATH"* ]]
-    [[ "$output" == *"Hooks:   .claude/settings.json (PreCompact, PreToolUse, SessionStart; Claude Code only)"* ]]
+        run "$META_BIN" init skills --update
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"Its PreToolUse hook is an older meta's"* ]]
+        [[ "$output" == *"Hooks:   .claude/settings.json (PreCompact, PreToolUse, SessionStart; Claude Code only)"* ]]
+    done
 }
 
 @test "init skills adds no guard hook for an agent that isn't gitkb's" {
@@ -549,7 +551,7 @@ import json
 groups = json.load(open('.claude/settings.json'))['hooks']['PreToolUse']
 assert len(groups) == 1, groups
 commands = [h['command'] for h in groups[0]['hooks']]
-assert commands == ["agent --help 2>/dev/null | grep -q 'Claude Code agent toolkit' && agent guard; exit 0", 'my-own-check'], commands
+assert commands == ["if agent --help 2>/dev/null | grep 'Claude Code agent toolkit' >/dev/null; then agent guard || exit 2; fi", 'my-own-check'], commands
 PY
 }
 

@@ -15,7 +15,7 @@
       {
         "hooks": [
           {
-            "command": "agent --help 2>/dev/null | grep -q 'Claude Code agent toolkit' && agent guard; exit 0",
+            "command": "if agent --help 2>/dev/null | grep 'Claude Code agent toolkit' >/dev/null; then agent guard || exit 2; fi",
             "timeout": 5,
             "type": "command"
           }

@@ -229,6 +229,7 @@ meta-workspace/SKILL.md 8f02acdc5701d1df2c9fa8ca86b3f81e7797f1dc
 meta-safety/SKILL.md ed4a894abe9799ad3f39218e674a4dfc04d0130f
 meta-safety/SKILL.md 21305bd54631389dfa7131868c3503d422ef39c1
 meta-safety/SKILL.md 8310fd14f7bd2071d9b79adb0ba0bb2b1fd332d8
+meta-safety/SKILL.md 826b07b91e4136442a7462e49a9f17bbd1af1020
 meta-exec/SKILL.md 4c7ec0457959405af75c80e9f95d3350beec2a93
 meta-exec/SKILL.md ff7f389b40d47f529a9c25db24ecba45dab87017
 meta-exec/SKILL.md 06aeff4328ae7fbcdc4d200eedae3e6056b223f9
@@ -266,6 +267,7 @@ meta-git/SKILL.md 8d6ee5afcd2eb2b4441d1380e2ae088fdbadd634
 meta-git/SKILL.md d42e049a2934572cb200ff303f2cc87a9e316722
 meta-workspace/SKILL.md 9e2a8a977a0d92931b8fc7bc7bc6fe4a57870aec
 meta-workspace/SKILL.md 440c797a4f4f092b6bb11eba1243c00f3f5f1da1
+meta-workspace/SKILL.md c561f7fe34633828c625472ef6fd4a7b6e2782e5
 meta-worktree/SKILL.md cdf28bbf27e5e366af074c547aea7a1b6730bbea
 meta-worktree/SKILL.md 89d98de5e97977d0d78ebe78841a288b35e7fee1
 meta-worktree/SKILL.md 31df0875f4b625458d51688d9b4a393d249fdd65

@@ -21,7 +21,7 @@ use std::sync::Arc;
 #[derive(clap::Parser)]
 #[command(
     after_help = "Git options: none; git has no command of this name.",
-    about = "Clone each project in .meta.yaml that isn't cloned; never pull (meta git pull --ff-only does)",
+    about = "Clone each project in .meta.yaml that isn't cloned, never pulling; --prune removes the repos it no longer lists",
     long_about = "Clone each project in .meta.yaml that isn't cloned, and name each repo in the \
                   workspace's folder that none lists, with what deleting it would lose. A \
                   project whose entry has `branch: <name>` is cloned on that branch (git clone \
@@ -41,7 +41,9 @@ use std::sync::Arc;
                   what it holds. Files git ignores (.env, target/) are deleted with it, and \
                   named first; commits only a reflog holds are not kept, as git counts them \
                   discarded. Folders that are no git repo of their own, links, and the projects \
-                  a .meta.yaml lists are never removed."
+                  a .meta.yaml lists are never removed.\n\n\
+                  To remove a repo from the workspace, drop it from .meta.yaml, then run \
+                  `meta git update --prune`."
 )]
 pub(crate) struct UpdateArgs {
     /// Then remove each repo no .meta.yaml lists that holds nothing unpushed

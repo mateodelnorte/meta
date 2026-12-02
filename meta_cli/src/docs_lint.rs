@@ -622,6 +622,8 @@ fn every_command_the_docs_and_the_code_name_is_one_meta_accepts() {
     }
     let documented = lines.len();
     lines.extend(code_lines(root));
+    // the guard hook an older meta wrote, named so init can replace it
+    lines.retain(|line| line.words != ["agent", "guard"]);
     // Both found what they look for: a moved folder would leave nothing
     assert!(documented > 200, "only {documented} commands in the docs");
     assert!(

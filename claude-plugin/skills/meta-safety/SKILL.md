@@ -48,15 +48,18 @@ meta -r --tag <tag> --exclude <repo> --sequential exec -- make deploy
    - Commit before `git reset --hard`: it discards uncommitted work for good.
    - `git clean -fd` removes untracked files for good; `git clean -nd` previews it.
 
-Where gitkb's `agent guard` runs as a hook (`meta init skills` adds it to Claude Code's settings when gitkb's agent CLI is installed), it refuses these by default (a project can change them). It is a safety net, not a lock: when the agent fails, the command runs.
+Where gitkb's `agent guard` runs as a hook (`meta init skills` adds it to Claude Code's settings when gitkb's agent CLI is installed), it refuses these by default (a project can change them):
 
-- `git push` with `--force` or `-f`, unless the line has `--force-with-lease`
+- `git push` with `--force`, `-f` or a `+<refspec>`, even beside `--force-with-lease`, and `git push` with `--mirror`, `--delete` or a `:<ref>`
 - `git reset --hard`
 - `git clean` with both `-f` and `-d`
-- `git checkout .` and `git checkout -- .`
+- `git checkout .`, `git checkout -- .`, `git checkout -f`, `git switch -f` and `git restore .`
 - `git branch -D`
 - `git stash drop` and `git stash clear`
 - `rm -rf` on `.`, `..`, `/`, `~`, `$HOME`, `.meta`, `.meta.yaml`, `.meta.yml`, `*`, `./*`, `../*` or `./`
+- `rm -r` on `.git` or on a folder that holds one
+
+It judges the operation whatever its spelling (`git -C <dir> push -f`, `sh -c '…'`, `meta git …`, `meta exec -- …`), refuses a command it can't parse, and blocks the command when it crashes. It is a safety net, not a lock. It can't see what scripts, variables, interpreters (`python -c`), git aliases or other tools (file edits, MCP tools) do, and where gitkb's agent isn't installed nothing checks the command at all. So before anything destructive, back up a ref (`git branch backup/<name>`) or push, whatever the guard says. A refusal means stop and ask the user, not find another way to run it.
 
 ## Recovery
 

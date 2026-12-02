@@ -307,9 +307,9 @@ fn install_claude_integration_to(
                 .is_some_and(|mut settings| upgrade_guard(&mut settings));
             if old_guard {
                 outln!(
-                    "{} Its PreToolUse hook runs any `agent` on PATH, and blocks every Bash call when \
-                     one fails: run `meta init skills` (without --update) to make it run only \
-                     gitkb's agent",
+                    "{} Its PreToolUse hook is an older meta's, which runs any `agent` on PATH or \
+                     lets Bash run when gitkb's guard crashes: run `meta init skills` (without \
+                     --update) to upgrade it",
                     "•".yellow()
                 )?;
             }
@@ -943,7 +943,8 @@ fn prepare_settings(path: &Path, init: &Init) -> Result<SettingsPlan> {
     };
     let created = existing.is_none();
     let mut existing = existing.unwrap_or_else(|| json!({}));
-    // an older meta's guard hook ran any `agent`; it now runs only gitkb's
+    // an older meta's guard hook ran any `agent` or let Bash run when gitkb's
+    // guard crashed; it now runs only gitkb's and blocks when it fails
     let upgraded = upgrade_guard(&mut existing);
     // and its context hooks left nested repos out
     let context = upgrade_context(&mut existing);
@@ -960,7 +961,9 @@ fn prepare_settings(path: &Path, init: &Init) -> Result<SettingsPlan> {
         if preview { "Would create" } else { "Created" }.to_string()
     } else if upgraded && added.is_empty() {
         let verb = if preview { "Would make" } else { "Made" };
-        format!("{verb} the PreToolUse hook run only gitkb's agent, never block on its failure, in")
+        format!(
+            "{verb} the PreToolUse hook run only gitkb's agent and block when its guard fails, in"
+        )
     } else if context && added.is_empty() {
         let verb = if preview { "Would make" } else { "Made" };
         format!("{verb} the context hooks show nested meta repos too (meta -r context) in")
@@ -1130,16 +1133,22 @@ fn merge_hooks_into_settings(
 const AGENT_IDENTITY: &str = "Claude Code agent toolkit";
 
 /// The PreToolUse command: `agent guard` only when the `agent` on PATH is
-/// gitkb's, and never an exit status that blocks the tool call (gitkb's
-/// guard refuses a command by printing its decision, exiting 0), so a
-/// missing, foreign or failing `agent` lets Bash run. meta's own
-/// `.claude/settings.json` runs the same command.
-pub(crate) const GUARD_COMMAND: &str =
-    "agent --help 2>/dev/null | grep -q 'Claude Code agent toolkit' && agent guard; exit 0";
+/// gitkb's, so a missing or foreign `agent` lets Bash run. gitkb's guard
+/// refuses a command by printing its decision, exiting 0; when it fails
+/// instead (crashed, killed), exit 2 blocks the call. grep reads all of
+/// `--help` (no `-q`), so under pipefail an early exit can't SIGPIPE `agent`
+/// and skip the guard. meta's own `.claude/settings.json` runs the same command.
+pub(crate) const GUARD_COMMAND: &str = "if agent --help 2>/dev/null | grep 'Claude Code agent toolkit' >/dev/null; then agent guard || exit 2; fi";
 
-/// The command older versions of meta wrote, which ran any `agent` on PATH
-/// and blocked every Bash call when one failed with exit status 2.
-const OLD_GUARD_COMMAND: &str = "agent guard";
+/// The commands older versions of meta wrote: the first ran meta's own
+/// `agent` subcommand, which meta no longer has; the second ran any `agent`
+/// on PATH and blocked every Bash call when one failed with exit status 2;
+/// the third let the call run when gitkb's guard crashed.
+const OLD_GUARD_COMMANDS: &[&str] = &[
+    "meta agent guard",
+    "agent guard",
+    "agent --help 2>/dev/null | grep -q 'Claude Code agent toolkit' && agent guard; exit 0",
+];
 
 /// Whether the `agent` on PATH is gitkb's agent CLI.
 fn agent_cli_available() -> bool {
@@ -1167,10 +1176,10 @@ const CONTEXT_COMMAND: &str = "meta -r context 2>/dev/null || meta context 2>/de
 /// The command older versions of meta wrote, which left nested repos out.
 const OLD_CONTEXT_COMMAND: &str = "meta context 2>/dev/null";
 
-/// Rewrite, in `settings`, each PreToolUse hook running the command an older
-/// meta wrote ([`OLD_GUARD_COMMAND`]) to [`GUARD_COMMAND`]. Whether any was.
+/// Rewrite, in `settings`, each PreToolUse hook running a command an older
+/// meta wrote ([`OLD_GUARD_COMMANDS`]) to [`GUARD_COMMAND`]. Whether any was.
 fn upgrade_guard(settings: &mut Value) -> bool {
-    rewrite_hooks(settings, &["PreToolUse"], OLD_GUARD_COMMAND, GUARD_COMMAND)
+    rewrite_hooks(settings, &["PreToolUse"], OLD_GUARD_COMMANDS, GUARD_COMMAND)
 }
 
 /// Rewrite, in `settings`, each context hook running the command an older
@@ -1180,14 +1189,14 @@ fn upgrade_context(settings: &mut Value) -> bool {
     rewrite_hooks(
         settings,
         &["SessionStart", "PreCompact"],
-        OLD_CONTEXT_COMMAND,
+        &[OLD_CONTEXT_COMMAND],
         CONTEXT_COMMAND,
     )
 }
 
-/// Rewrite each hook of `events` in `settings` running `old` to run `new`.
-/// Whether any was.
-fn rewrite_hooks(settings: &mut Value, events: &[&str], old: &str, new: &str) -> bool {
+/// Rewrite each hook of `events` in `settings` running one of `old` to run
+/// `new`. Whether any was.
+fn rewrite_hooks(settings: &mut Value, events: &[&str], old: &[&str], new: &str) -> bool {
     let mut upgraded = false;
     for event in events {
         let groups = settings
@@ -1197,7 +1206,11 @@ fn rewrite_hooks(settings: &mut Value, events: &[&str], old: &str, new: &str) ->
         for group in groups.into_iter().flatten() {
             let hooks = group.get_mut("hooks").and_then(Value::as_array_mut);
             for hook in hooks.into_iter().flatten() {
-                if hook.get("command").and_then(Value::as_str) == Some(old) {
+                if hook
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .is_some_and(|command| old.contains(&command))
+                {
                     hook["command"] = json!(new);
                     upgraded = true;
                 }
@@ -1361,20 +1374,36 @@ mod tests {
     fn an_older_meta_s_guard_hook_is_made_safe() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let mut old = json!({"hooks": build_meta_hooks(true), "theme": "dark"});
-        old["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = json!(OLD_GUARD_COMMAND);
-        fs::write(&path, old.to_string()).unwrap();
-        // even where agent isn't installed now
-        let no_agent = Init {
-            guard: false,
-            ..RUN
-        };
-        let plan = prepare_settings(&path, &no_agent).unwrap();
-        let merged: Value = serde_json::from_str(&plan.content.unwrap()).unwrap();
-        let groups = merged["hooks"]["PreToolUse"].as_array().unwrap();
-        assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0]["hooks"][0]["command"], GUARD_COMMAND);
-        assert_eq!(merged["theme"], "dark");
+        let custom_hook = "./target/debug/agent guard; exit 0";
+        for command in OLD_GUARD_COMMANDS
+            .iter()
+            .chain(&["meta agent guard", custom_hook])
+        {
+            let mut old = json!({"hooks": build_meta_hooks(true), "theme": "dark"});
+            old["hooks"]["PreToolUse"][0]["hooks"][0]["command"] = json!(command);
+            fs::write(&path, old.to_string()).unwrap();
+            // even where agent isn't installed now
+            let no_agent = Init {
+                guard: false,
+                ..RUN
+            };
+            let plan = prepare_settings(&path, &no_agent).unwrap();
+            let custom = *command == custom_hook;
+            assert!(
+                custom || plan.message.contains("block when"),
+                "{}",
+                plan.message
+            );
+            let merged = plan
+                .content
+                .map_or(old, |content| serde_json::from_str(&content).unwrap());
+            let groups = merged["hooks"]["PreToolUse"].as_array().unwrap();
+            assert_eq!(groups.len(), 1);
+            // a hook of the user's own is left as it is
+            let want = if custom { command } else { GUARD_COMMAND };
+            assert_eq!(groups[0]["hooks"][0]["command"], want);
+            assert_eq!(merged["theme"], "dark");
+        }
     }
 
     #[test]
@@ -1398,19 +1427,22 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_guard_command_never_blocks_and_runs_only_gitkb_s_agent() {
+    fn the_guard_command_runs_only_gitkb_s_agent_and_blocks_when_it_fails() {
         use std::os::unix::fs::PermissionsExt;
-        let run_hook = |agent: &str| {
+        let run_hook_in = |shell: &[&str], agent: Option<&str>| {
             let bin = tempdir().unwrap();
             let script = bin.path().join("agent");
-            fs::write(&script, agent).unwrap();
-            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+            if let Some(agent) = agent {
+                fs::write(&script, agent).unwrap();
+                fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+            }
             let path = format!("{}:/usr/bin:/bin", bin.path().display());
             #[expect(
                 clippy::disallowed_methods,
                 reason = "runs the hook as Claude Code does"
             )]
-            let out = std::process::Command::new("sh")
+            let out = std::process::Command::new(shell[0])
+                .args(&shell[1..])
                 .args(["-c", GUARD_COMMAND])
                 .env("PATH", path)
                 .output()
@@ -1420,24 +1452,23 @@ mod tests {
                 String::from_utf8_lossy(&out.stdout).into_owned(),
             )
         };
+        let run_hook = |agent| run_hook_in(&["sh"], agent);
         // another program named agent, failing with the status that blocks
         let foreign = "#!/bin/sh\necho 'usage: agent [task]'\nexit 2\n";
-        assert_eq!(run_hook(foreign), (Some(0), String::new()));
-        // gitkb's agent: its decision reaches Claude Code; its failure doesn't block
-        let gitkb = "#!/bin/sh\nif [ \"$1\" = --help ]; then echo 'Claude Code agent toolkit'; exit 0; fi\necho '{\"deny\":1}'\nexit 2\n";
-        assert_eq!(run_hook(gitkb), (Some(0), "{\"deny\":1}\n".to_string()));
+        assert_eq!(run_hook(Some(foreign)), (Some(0), String::new()));
         // none at all
-        let bin = tempdir().unwrap();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "runs the hook as Claude Code does"
-        )]
-        let out = std::process::Command::new("sh")
-            .args(["-c", GUARD_COMMAND])
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(0));
+        assert_eq!(run_hook(None), (Some(0), String::new()));
+        // gitkb's agent: its decision reaches Claude Code
+        let gitkb = "#!/bin/sh\nif [ \"$1\" = --help ]; then echo 'Claude Code agent toolkit'; exit 0; fi\n";
+        let deny = format!("{gitkb}echo '{{\"deny\":1}}'\n");
+        assert_eq!(run_hook(Some(&deny)), (Some(0), "{\"deny\":1}\n".into()));
+        // and its crash, silent, blocks the call (exit 2)
+        let crash = format!("{gitkb}exit 1\n");
+        assert_eq!(run_hook(Some(&crash)), (Some(2), String::new()));
+        // a long --help under pipefail still reaches the guard
+        let long = deny.replace("exit 0; fi", "printf '%s\\n' $(seq 100000); exit 0; fi");
+        let pipefail = run_hook_in(&["bash", "-o", "pipefail"], Some(&long));
+        assert_eq!(pipefail, (Some(0), "{\"deny\":1}\n".into()));
     }
 
     #[test]
