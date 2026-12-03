@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.1](https://github.com/gitkb/meta/compare/v0.4.0...v0.4.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **init, skills:** a crashing guard blocks; skills say what the guard can't see and how to remove a repo ([#225](https://github.com/gitkb/meta/issues/225)) ([b7a65a3](https://github.com/gitkb/meta/commit/b7a65a33265349cf211aa5ff01e8be6398184edd))
+* **init, skills:** a crashing guard blocks; skills say what the guard… ([b7a65a3](https://github.com/gitkb/meta/commit/b7a65a33265349cf211aa5ff01e8be6398184edd))
+* **init:** upgrade the meta agent guard hook too, keep pipefail from … ([b7a65a3](https://github.com/gitkb/meta/commit/b7a65a33265349cf211aa5ff01e8be6398184edd))
+* **meta_cli, meta_plugin:** meta counts META_DEPTH once for everythin… ([d50b542](https://github.com/gitkb/meta/commit/d50b54217123738b64b24cfe8e14229a70db301b))
+* **meta_cli, meta_plugin:** meta counts META_DEPTH once for everything it starts ([#224](https://github.com/gitkb/meta/issues/224)) ([d50b542](https://github.com/gitkb/meta/commit/d50b54217123738b64b24cfe8e14229a70db301b))
+* **meta_cli, meta_plugin:** pin where the META_DEPTH refusal happens … ([d50b542](https://github.com/gitkb/meta/commit/d50b54217123738b64b24cfe8e14229a70db301b))
+* **meta_cli:** list the edited meta-git and meta-worktree skills as m… ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+* **meta_cli:** list the meta-workspace skill text after rebasing onto… ([82f178a](https://github.com/gitkb/meta/commit/82f178aedb03cca95a31541300092f7ac39d315a)), closes [#226](https://github.com/gitkb/meta/issues/226)
+* **meta_core, meta_cli:** count a born HEAD as unpushed work, count w… ([82f178a](https://github.com/gitkb/meta/commit/82f178aedb03cca95a31541300092f7ac39d315a))
+* **meta_core, meta_git_cli:** a deleted branch is reported deleted; a… ([6948495](https://github.com/gitkb/meta/commit/694849513002c756e5a84ac429760c1e6810d415))
+* **meta_core, meta_git_cli:** a remote never vouches for its own dele… ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+* **meta_core, meta_git_cli:** count as pushed only what a remote has … ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+* **meta_core, meta_git_cli:** count as pushed only what a remote has now; prune and worktree remove check every ref ([#226](https://github.com/gitkb/meta/issues/226)) ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+* **meta_core, meta_git_cli:** lock a repository while worktree remove deletes its branches ([#228](https://github.com/gitkb/meta/issues/228)) ([6948495](https://github.com/gitkb/meta/commit/694849513002c756e5a84ac429760c1e6810d415))
+* **meta_core, meta_git_cli:** lock a repository while worktree remove… ([6948495](https://github.com/gitkb/meta/commit/694849513002c756e5a84ac429760c1e6810d415))
+* **meta_core:** a remote that borrows from the repo through any chain… ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+* **meta_core:** has_unpushed counts commits on any ref no remote has ([82f178a](https://github.com/gitkb/meta/commit/82f178aedb03cca95a31541300092f7ac39d315a))
+* **meta_core:** has_unpushed counts commits on any ref no remote has ([#227](https://github.com/gitkb/meta/issues/227)) ([82f178a](https://github.com/gitkb/meta/commit/82f178aedb03cca95a31541300092f7ac39d315a))
+* **meta_core:** read a file:///C:/ remote URL as the Windows path it … ([0b88d91](https://github.com/gitkb/meta/commit/0b88d9121372de93daac7dd38d3528ce5b2a3472))
+
 ## [0.4.0](https://github.com/gitkb/meta/compare/v0.3.0...v0.4.0) (2026-11-22)
 
 
