@@ -26,6 +26,7 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
+- [Project History](#project-history)
 
 ---
 
@@ -594,3 +595,9 @@ Contributions welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+---
+
+## Project History
+
+Meta was first created for node in 2011: github.com/mateodelnorte/meta + https://www.npmjs.com/package/meta. Rewritten in rust, first as an extreme componentization POC (https://github.com/gitkb/meta-archive, https://github.com/gitkb/meta_project_cli, https://github.com/gitkb/meta_cli, https://github.com/gitkb/meta_mcp, https://github.com/gitkb/meta_git_cli, https://github.com/gitkb/meta_git_lib, https://github.com/gitkb/meta_core, https://github.com/gitkb/meta_rust_cli, https://github.com/gitkb/meta_plugin_protocol, https://github.com/gitkb/meta_plugin_api, https://github.com/gitkb/meta-plugins) and then consolidated, moving the combined multi-crate code into the original js repo, transferred to https://github.com/gitkb/meta. 
