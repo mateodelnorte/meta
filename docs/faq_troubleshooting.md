@@ -58,7 +58,7 @@ brew upgrade meta-cli
 
 # From GitHub main (from the folder you cloned meta in). A checkout with
 # meta_cli/ and the rest as separate clones must first run the snippet in
-# https://github.com/gitkb/meta/pull/135.
+# https://github.com/gitkb/meta-tmp/pull/135.
 git -C meta pull && make -C meta install
 
 # Script install (the latest release, which lags main)
