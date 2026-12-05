@@ -25,6 +25,7 @@ Most multi-repo tools solve the *cloning* problem. Meta solves the *working* pro
 - [Documentation](#documentation)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
+- [History](#history)
 - [License](#license)
 - [Project History](#project-history)
 
@@ -160,7 +161,7 @@ To update, run from the same folder: `git -C meta pull && make -C meta install`.
 
 A checkout from before the crates moved into this repo, with `meta_cli/` and
 the rest as separate clones, must run the snippet in
-[#135](https://github.com/gitkb/meta/pull/135) first: a plain pull writes over
+[#135](https://github.com/gitkb/meta-archive/pull/135) first: a plain pull writes over
 those clones.
 `agent` and `meta-plugins` in `.meta.yaml` are not needed for the build;
 `meta git` commands report them as missing until you clone them too.
@@ -589,6 +590,12 @@ Contributions welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - **Issues:** [GitHub Issues](https://github.com/gitkb/meta/issues)
 - **Discussions:** [GitHub Discussions](https://github.com/gitkb/meta/discussions)
+
+---
+
+## History
+
+meta began as a Node.js tool, published on npm as `meta` (versions 1.x and 2.x), at `mateodelnorte/meta`. This repository is that project, rewritten in Rust; old links to `mateodelnorte/meta` redirect here. The Node.js version is no longer maintained, and its code stays on the [`legacy-js`](https://github.com/gitkb/meta/tree/legacy-js) branch. Issues and pull requests from the Rust rewrite before December 2026 are in [gitkb/meta-archive](https://github.com/gitkb/meta-archive).
 
 ---
 
